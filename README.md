@@ -4,7 +4,18 @@
 [![GitHub downloads](https://img.shields.io/github/downloads/danielklecha/S3Silo/total.svg)](https://github.com/danielklecha/S3Silo/releases)
 [![License](https://img.shields.io/badge/license-MIT-green.svg)](https://github.com/danielklecha/S3Silo)
 
-S3Silo hosts SharpS3 on Kestrel. By default it listens on HTTP port 8000 and uses the filesystem backend.
+S3Silo makes it easy to run your own S3-compatible object store on your machine or network. It combines SharpS3 with ASP.NET Core Kestrel, stores objects on the local filesystem by default, and listens on HTTP port 8000 so you can start quickly without extra services or cloud accounts.
+
+## Features
+
+- **S3-compatible API** - Connect existing S3 tools and applications with standard object storage workflows.
+- **Simple local storage** - Keep objects and temporary uploads in predictable filesystem folders.
+- **Fast setup** - Start with sensible defaults or use the Windows installer to choose the port, transport,
+  installation directory, data location, and credentials.
+- **Flexible hosting** - Run on Windows, Linux, or macOS, directly with Kestrel or behind a trusted reverse proxy.
+- **Secure transport options** - Use HTTPS for encrypted connections and protect credential configuration in production.
+- **Signed request support** - Validate S3 Signature V4 requests and optionally enable unsigned payloads for compatible clients.
+- **Operational visibility** - Diagnose S3, signature, and HTTP activity with logging and console OpenTelemetry traces and metrics.
 
 ## Windows installer
 
