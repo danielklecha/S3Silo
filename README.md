@@ -17,8 +17,9 @@ To build it, install the .NET 10 SDK and Inno Setup 6 or 7, then run:
 
 The resulting `Setup\Output\S3Silo-Setup-x64.exe` installs an automatically started `S3Silo` Windows
 service running as Local System. Setup creates an inbound TCP firewall rule for the selected port.
-The wizard defaults to port 8000, self-signed HTTPS, and `C:\ProgramData\S3Silo` for data.
-It can instead configure HTTP and another absolute data path. Object and temporary upload data
+The wizard offers Express and Advanced installation choices. Express installation uses port 8000,
+self-signed HTTPS, and `C:\ProgramData\S3Silo` for data. Advanced installation can configure the
+installation destination, connection protocol, port, and absolute data path. Object and temporary upload data
 are stored in `.s3data` and `.s3upload` subfolders respectively.
 
 Pushing a `v`-prefixed version tag builds the installer and framework-dependent win-x64, linux-x64,
@@ -53,7 +54,7 @@ if they are no longer needed.
 The non-destructive installer configuration and signed S3 smoke tests can be run after a release build:
 
 ```powershell
-.\Setup\Tests\Installer.Tests.ps1
+.\Setup\Test-Installer.ps1
 ```
 
 ## Credentials and transport

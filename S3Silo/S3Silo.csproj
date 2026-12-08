@@ -15,6 +15,7 @@
   <ItemGroup>
     <Content Remove=".s3data\**\*;.s3upload\**\*" />
     <None Remove=".s3data\**\*;.s3upload\**\*" />
+    <Content Include="..\LICENSE.txt" Link="LICENSE.txt" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
   </ItemGroup>
 
   <ItemGroup>

@@ -1,4 +1,5 @@
 var
+  InstallTypePage: TInputOptionWizardPage;
   ProtocolPage: TInputOptionWizardPage;
   PortPage: TInputQueryWizardPage;
   DataPage: TInputDirWizardPage;
@@ -21,16 +22,45 @@ begin
 end;
 
 function Protocol(): string; forward;
+function ParameterOrPrevious(Name, Default: string): string; forward;
+function IsExpressInstall(): Boolean;
+begin
+  Result := (InstallTypePage = nil) or (InstallTypePage.SelectedValueIndex = 0);
+end;
+
+function ShouldSkipPage(PageID: Integer): Boolean;
+begin
+  Result := False;
+  if IsExpressInstall() then
+  begin
+    if (PageID <> wpLicense) and (PageID <> InstallTypePage.ID) and
+      (PageID <> wpReady) then
+      Result := True;
+  end;
+end;
+
+function EffectiveProtocol(): string;
+begin
+  if IsExpressInstall() then
+    Result := Lowercase(ParameterOrPrevious('SCHEME', 'https'))
+  else
+  begin
+    if ProtocolPage.SelectedValueIndex = 0 then Result := 'https'
+    else Result := 'http';
+  end;
+end;
 
 function GetS3Folder(Param: string): string;
 begin
-  Result := DataPage.Values[0];
+  if IsExpressInstall() then
+    Result := ParameterOrPrevious('DATADIR', ExpandConstant('{commonappdata}\S3Silo'))
+  else
+    Result := DataPage.Values[0];
 end;
 
 function Protocol(): string;
 begin
-  if ProtocolPage.SelectedValueIndex = 0 then Result := 'https'
-  else Result := 'http';
+  Result := EffectiveProtocol();
 end;
 
 function ParameterOrPrevious(Name, Default: string): string;
@@ -40,6 +70,22 @@ begin
   Value := ExpandConstant('{param:' + Name + '|}');
   if Value <> '' then Result := Value
   else Result := GetPreviousData(Name, Default);
+end;
+
+function EffectivePort(): string;
+begin
+  if IsExpressInstall() or (PortPage = nil) then
+    Result := ParameterOrPrevious('PORT', '8000')
+  else
+    Result := PortPage.Values[0];
+end;
+
+function EffectiveDataDir(): string;
+begin
+  if IsExpressInstall() or (DataPage = nil) then
+    Result := ParameterOrPrevious('DATADIR', ExpandConstant('{commonappdata}\S3Silo'))
+  else
+    Result := DataPage.Values[0];
 end;
 
 function ValidPort(Value: string): Boolean;
@@ -57,11 +103,11 @@ end;
 function ValidateSettings(): string;
 begin
   Result := '';
-  if not ValidPort(PortPage.Values[0]) then
+  if not ValidPort(EffectivePort()) then
     Result := 'The port must be a number from 1 to 65535.'
-  else if not ((Length(DataPage.Values[0]) >= 3) and
-    (DataPage.Values[0][2] = ':') and (DataPage.Values[0][3] = '\')) and
-    not (Copy(DataPage.Values[0], 1, 2) = '\\') then
+  else if not ((Length(EffectiveDataDir()) >= 3) and
+    (EffectiveDataDir()[2] = ':') and (EffectiveDataDir()[3] = '\')) and
+    not (Copy(EffectiveDataDir(), 1, 2) = '\\') then
     Result := 'The data directory must be an absolute path.';
 end;
 
@@ -102,6 +148,17 @@ var
   Scheme, OutputPath, SetupDir, CredentialArguments: string;
   Lines: TArrayOfString;
 begin
+  InstallTypePage := CreateInputOptionPage(wpLicense,
+    'Select Installation Type',
+    'How would you like to install S3Silo?',
+    'Select an installation option:' + #13#10#13#10 +
+    '1. Express Installation (Recommended): Uses HTTPS on port 8000, the standard ProgramData data directory, and the default service settings.' + #13#10#13#10 +
+    '2. Advanced Installation: Customizes the installation destination, connection protocol, server port, and data directory.',
+    True, False);
+  InstallTypePage.Add('Express Installation (Recommended) - Use standard default settings');
+  InstallTypePage.Add('Advanced Installation - Customize installation options');
+  InstallTypePage.SelectedValueIndex := 0;
+
   ProtocolPage := CreateInputOptionPage(wpSelectDir, 'Connection protocol',
     'Choose how clients connect to S3Silo.',
     'HTTPS generates a self-signed certificate and trusts it on this machine.',
@@ -158,9 +215,9 @@ end;
 
 procedure RegisterPreviousData(PreviousDataKey: Integer);
 begin
-  SetPreviousData(PreviousDataKey, 'SCHEME', Protocol());
-  SetPreviousData(PreviousDataKey, 'PORT', PortPage.Values[0]);
-  SetPreviousData(PreviousDataKey, 'DATADIR', DataPage.Values[0]);
+  SetPreviousData(PreviousDataKey, 'SCHEME', EffectiveProtocol());
+  SetPreviousData(PreviousDataKey, 'PORT', EffectivePort());
+  SetPreviousData(PreviousDataKey, 'DATADIR', EffectiveDataDir());
 end;
 
 function NextButtonClick(CurPageID: Integer): Boolean;
@@ -236,11 +293,11 @@ begin
       RunScript(SetupDir + 'Add-Certificate.ps1', '-StateDir ' + Quote(StateDir()));
     RunScript(SetupDir + 'Update-AppSettings.ps1',
       '-AppDir ' + Quote(ExpandConstant('{app}')) + ' -Scheme ' + Protocol() +
-      ' -Port ' + PortPage.Values[0] + ' -DataDir ' + Quote(DataPage.Values[0]) +
+        ' -Port ' + EffectivePort() + ' -DataDir ' + Quote(EffectiveDataDir()) +
       ' -StateDir ' + Quote(StateDir()));
     RunScript(SetupDir + 'Manage-Service.ps1', '-Action Install -AppDir ' +
       Quote(ExpandConstant('{app}')) + ' -StateDir ' + Quote(StateDir()) +
-      ' -Port ' + PortPage.Values[0]);
+        ' -Port ' + EffectivePort());
   end;
 end;
 

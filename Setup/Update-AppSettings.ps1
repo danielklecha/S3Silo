@@ -18,10 +18,14 @@ foreach ($directory in @((Join-Path $DataDir '.s3data'), (Join-Path $DataDir '.s
         $identity, 'FullControl', 'ContainerInherit,ObjectInherit', 'None', 'Allow'))
     Set-Acl -LiteralPath $directory -AclObject $acl
 }
-$path = Join-Path $AppDir 'appsettings.json'
+$path = Join-Path $AppDir 'appsettings.Production.json'
+if (-not (Test-Path -LiteralPath $path)) {
+    throw 'The published appsettings.Production.json was not found.'
+}
 $config = Get-Content -LiteralPath $path -Raw | ConvertFrom-Json
 $endpoint = @{ Url = "${Scheme}://0.0.0.0:$Port" }
 if ($Scheme -eq 'https') {
+    $endpointName = 'Https'
     $thumbprint = (Get-Content -LiteralPath (Join-Path $StateDir 'certificate-thumbprint.txt') -Raw).Trim()
     if ($thumbprint -notmatch '^[0-9A-Fa-f]{40}$') { throw 'Invalid certificate thumbprint.' }
     $cert = Get-Item -LiteralPath "Cert:\LocalMachine\My\$thumbprint"
@@ -33,11 +37,16 @@ if ($Scheme -eq 'https') {
         AllowInvalid = $true
     }
 }
+else {
+    $endpointName = 'Http'
+}
+$endpoints = @{}
+$endpoints[$endpointName] = $endpoint
 $config | Add-Member -NotePropertyName Kestrel -NotePropertyValue @{
-    Endpoints = @{ Server = $endpoint }
+    Endpoints = $endpoints
 } -Force
 if (-not $config.SharpS3) {
-    throw 'The published appsettings.json does not contain SharpS3 settings.'
+    $config | Add-Member -NotePropertyName SharpS3 -NotePropertyValue ([pscustomobject]@{})
 }
 $config.SharpS3 | Add-Member -NotePropertyName FileSystem -NotePropertyValue @{
     RootDirectory = Join-Path $DataDir '.s3data'

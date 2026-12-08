@@ -1,8 +1,8 @@
-param([string]$BuildDir = (Join-Path $PSScriptRoot '..\..\S3Silo\bin\Release\net10.0\win-x64'))
+param([string]$BuildDir = (Join-Path $PSScriptRoot '..\S3Silo\bin\Release\net10.0\win-x64'))
 
 $ErrorActionPreference = 'Stop'
 Import-Module Microsoft.PowerShell.Security
-$setup = Split-Path $PSScriptRoot
+$setup = $PSScriptRoot
 $root = Join-Path ([System.IO.Path]::GetTempPath()) ('S3Silo-tests-' + [guid]::NewGuid().ToString('N'))
 $process = $null
 
@@ -58,6 +58,20 @@ function Start-IsolatedServer([string]$app, [string]$environment) {
 }
 
 try {
+    $installerScript = Get-Content -LiteralPath (Join-Path $setup 'installer.iss') -Raw
+    $installerPascal = Get-Content -LiteralPath (Join-Path $setup 'installer.pas') -Raw
+    Assert ($installerScript -match '(?m)^LicenseFile=\.\.\\LICENSE\.txt\r?$') 'The installer must display the license before installation.'
+    Assert ($installerScript -match '(?m)^Source: "\.\.\\LICENSE\.txt"; DestDir: "\{app\}";') 'The installer must install LICENSE.txt.'
+    Assert ($installerScript -notmatch 'Description: "View the license"') 'The post-install license checkbox must remain disabled.'
+    Assert ($installerPascal -match 'Select Installation Type') 'The installer must offer an express and advanced installation type.'
+    Assert ($installerPascal -match 'Express Installation \(Recommended\)') 'Express installation must be offered as the recommended type.'
+    Assert ($installerPascal -match 'Advanced Installation') 'Advanced installation must be offered as an option.'
+    Assert ($installerPascal -match 'function ShouldSkipPage') 'The installer must skip customization pages in express mode.'
+    Assert ($installerPascal -match '\(PageID <> wpReady\)') 'Express installation must keep the Ready summary page visible.'
+    Assert ($installerPascal -match 'CurPageID = wpReady') 'The Ready summary page must display generated credentials.'
+    Assert ($installerPascal -match "Result := ParameterOrPrevious\('PORT', '8000'\)") 'Express installation must use port 8000 by default.'
+    Assert ($installerPascal -match "Lowercase\(ParameterOrPrevious\('SCHEME', 'https'\)") 'Express installation must use HTTPS by default.'
+
     $app = Join-Path $root 'app'
     $state = Join-Path $root 'settings'
     $data = Join-Path $root 'data'
@@ -66,6 +80,7 @@ try {
         $_.Extension -in @('.dll', '.exe') -or $_.Name -in @('S3Silo.deps.json', 'S3Silo.runtimeconfig.json')
     } | Copy-Item -Destination $app
     Copy-Item (Join-Path $setup '..\S3Silo\appsettings.json') (Join-Path $app 'appsettings.json')
+    Copy-Item (Join-Path $setup '..\S3Silo\appsettings.Production.json') (Join-Path $app 'appsettings.Production.json')
 
     & (Join-Path $setup 'Initialize-State.ps1') -StateDir $state
     & (Join-Path $setup 'Initialize-Credentials.ps1') -StateDir $state
@@ -96,9 +111,9 @@ try {
     $port = $listener.LocalEndpoint.Port
     $listener.Stop()
     & (Join-Path $setup 'Update-AppSettings.ps1') -AppDir $app -Scheme http -Port $port -DataDir $data -StateDir $state
-    $config = Get-Content -LiteralPath (Join-Path $app 'appsettings.json') -Raw | ConvertFrom-Json
+    $config = Get-Content -LiteralPath (Join-Path $app 'appsettings.Production.json') -Raw | ConvertFrom-Json
     Assert (@($config.Kestrel.Endpoints.PSObject.Properties).Count -eq 1) 'Exactly one endpoint is required.'
-    Assert ($config.Kestrel.Endpoints.Server.Url -ceq "http://0.0.0.0:$port") 'Incorrect HTTP listener.'
+    Assert ($config.Kestrel.Endpoints.Http.Url -ceq "http://0.0.0.0:$port") 'Incorrect HTTP listener.'
     Assert ($config.SharpS3.FileSystem.RootDirectory -ceq (Join-Path $data '.s3data')) 'Incorrect storage path.'
     Assert ($config.SharpS3.FileSystem.UploadDirectory -ceq (Join-Path $data '.s3upload')) 'Incorrect upload path.'
     foreach ($invalidPort in @(0, 65536)) {
@@ -144,6 +159,12 @@ try {
     $process = $null
 
     Copy-Item (Join-Path $setup '..\S3Silo\appsettings.Development.json') (Join-Path $app 'appsettings.Development.json')
+    $development = Get-Content -LiteralPath (Join-Path $app 'appsettings.Development.json') -Raw | ConvertFrom-Json
+    $development.Kestrel.Endpoints.Http.Url = "http://0.0.0.0:$port"
+    [System.IO.File]::WriteAllText(
+        (Join-Path $app 'appsettings.Development.json'),
+        ($development | ConvertTo-Json -Depth 20),
+        [System.Text.UTF8Encoding]::new($false))
     $server = Start-IsolatedServer $app 'Development'
     $process = $server.Process
     $started = $false
@@ -173,10 +194,10 @@ try {
 
     '0123456789ABCDEF0123456789ABCDEF01234567' | Set-Content -LiteralPath (Join-Path $state 'certificate-thumbprint.txt')
     & (Join-Path $setup 'Update-AppSettings.ps1') -AppDir $app -Scheme https -Port 8000 -DataDir $data -StateDir $state
-    $config = Get-Content -LiteralPath (Join-Path $app 'appsettings.json') -Raw | ConvertFrom-Json
+    $config = Get-Content -LiteralPath (Join-Path $app 'appsettings.Production.json') -Raw | ConvertFrom-Json
     Assert (@($config.Kestrel.Endpoints.PSObject.Properties).Count -eq 1) 'HTTPS left an extra endpoint.'
-    Assert ($config.Kestrel.Endpoints.Server.Url -ceq 'https://0.0.0.0:8000') 'Incorrect HTTPS listener.'
-    Assert ($config.Kestrel.Endpoints.Server.Certificate.Subject -ceq 'S3Silo-test') 'Incorrect certificate subject.'
+    Assert ($config.Kestrel.Endpoints.Https.Url -ceq 'https://0.0.0.0:8000') 'Incorrect HTTPS listener.'
+    Assert ($config.Kestrel.Endpoints.Https.Certificate.Subject -ceq 'S3Silo-test') 'Incorrect certificate subject.'
 
     Write-Host 'Installer configuration and S3 authentication tests passed.'
 }
