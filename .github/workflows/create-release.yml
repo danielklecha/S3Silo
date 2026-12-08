@@ -1,0 +1,45 @@
+name: Create Release
+
+on:
+  push:
+    tags:
+      - 'v**'
+
+jobs:
+  build-installer:
+    uses: ./.github/workflows/build-installer.yml
+    with:
+      version: ${{ github.ref_name }}
+
+  build-packages:
+    uses: ./.github/workflows/build-packages.yml
+    with:
+      version: ${{ github.ref_name }}
+
+  create-release:
+    needs: [build-installer, build-packages]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+    - name: Checkout code
+      uses: actions/checkout@v5
+
+    - name: Download Installer Artifact
+      uses: actions/download-artifact@v7
+      with:
+        name: installer-x64
+        path: ./artifacts
+
+    - name: Download Zip Artifacts
+      uses: actions/download-artifact@v7
+      with:
+        name: release-zips
+        path: ./artifacts
+
+    - name: Create GitHub Release
+      env:
+        GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        RELEASE_TAG: ${{ github.ref_name }}
+      run: |
+        gh release create "$RELEASE_TAG" --generate-notes ./artifacts/*
